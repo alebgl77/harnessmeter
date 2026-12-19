@@ -6,34 +6,61 @@ versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-These changes are available from source and have not been published as a new npm version.
+### Planned
+
+- **T3 natural experiments.** Use Git section dates to compare work before and after
+  an instruction change, with unchanged rules as controls and reported uncertainty.
+  The current version uses dates to filter observations. It makes no causal inference.
+- **T4 field trials.** Evaluate a change to an apparently unused rule across randomized
+  runs and compare task outcomes.
+- **Broader session coverage.** Explore additional Codex formats and other harnesses
+  beyond the [supported formats](docs/expert-workflow.md#coverage-and-limits).
+
+## [0.4.0] — 2026-12-20
+
+Teams can now check changes to agent instructions in CI before collecting any sessions.
+The [migration guide](docs/expert-workflow.md#upgrade-to-040) covers the npm package
+and earlier development checkouts. The [before-and-after benchmark](docs/benchmark-0.4.0.md)
+compares instruction inventory preparation on the same synthetic inputs.
+
+### Migration
+
+- Use `npx harnessmeter@0.4.0` with Node ≥ 20. Running the TypeScript source directly
+  requires Node ≥ 22.18.
+- With no compatible sessions, the CLI now completes a static audit. Scripts that
+  require observations should check JSON `mode`, `sessionCount` and `telemetryCoverage`.
+- Exit `0` means the audit completed and any requested budgets passed. Exit `1`
+  indicates invalid arguments, an incompatible baseline or another error. Exit `2`
+  indicates a budget violation and retains the audit output.
+- Unknown flags and duplicate options now fail. Prefix filenames starting with a
+  dash with `./` so they cannot be mistaken for flags, as in `--out ./-report.html`.
 
 ### Audit accuracy and performance
 
 - Count short instructions, multiline skill and command descriptions, and imports
   reachable within two levels regardless of traversal order. Review existing baselines
-  after upgrading. Short sections remain outside demotion proposals and paid review.
+  after upgrading. Prose sections under 40 characters stay outside the dead-share
+  calculation, demotion proposals and paid review.
 - Accept exact growth limits such as 100 to 107 estimated tokens at 7%.
 - Limit tool-name evidence to sessions eligible for each rule. Distinguish `cargo test`
   from `cargo build` in shell observations.
 - Reuse file identities and line arrays across sections. Stop reading incompatible
   rollouts once their project or inherited history rules them out.
 
-### Coherence audit
+### Reports and test coverage
 
 - Share report availability and cache populations between terminal and HTML output.
   Expose `deadShareTokens` and `medianCacheTurnsPerSession` in analysis JSON so the
   displayed denominator and cache ratio match the actual calculations.
-- Disclose inventory/prefix mismatches without drawing percentages above 100%; remove
+- Disclose inventory/prefix mismatches without drawing percentages above 100%. Remove
   financial payback claims based on incompatible token units and unsupported T2 advice.
-- Respect the selected model when the T2 judge uses Codex; disclose its configured
-  default as unreported instead of labelling it Sonnet. Align the confirmation text
-  with the documented claim-text disclosure.
+- Respect the selected model when the T2 judge uses Codex. Identify an undisclosed
+  default as unreported. Align the confirmation text with the claim-text disclosure.
 - Unify report and repository artwork colors, improve light/dark text contrast, add
   report navigation and a footprint summary, and replace outdated measurement artwork.
   Include the referenced SVGs in the npm package and verify generated artwork in CI.
-- Isolate history fixtures from personal Git signing and explicitly skip unavailable
-  Windows junction fixtures rather than failing before the behavior under test runs.
+- Isolate history fixtures from personal Git signing and report skipped junction
+  fixtures when the Windows environment blocks their creation.
 
 ### Added
 
@@ -41,8 +68,8 @@ These changes are available from source and have not been published as a new npm
   override chain and `.agents/skills`, and reads compatible local cumulative usage from
   active and archived sessions without applying Claude prices or cache TTLs.
 - `--static` for an inventory without transcripts, with a disclosed static fallback when
-  no sessions are found. Missing behavior, usage and spend remain unavailable; static
-  audits do not produce absence-based demotions.
+  no sessions are found. Static audits provide no behavioral, usage or spending
+  measurements and produce no absence-based demotions.
 - `--project-only` for repository-owned inventories and shared CI baselines, excluding
   personal files, installed user plugins and local MCP declarations in `~/.claude.json`.
 - Portable, versioned footprint snapshots through `--save-baseline`, comparisons through
@@ -52,41 +79,22 @@ These changes are available from source and have not been published as a new npm
   flags and telemetry coverage distinguish measurements from legacy placeholder values.
 - HTML claim search, kind/verdict filters, sorting, source locations and complete proposal
   receipts, plus baseline changes and budget results. Synthetic demonstrations are labelled.
-- An [expert/team workflow](docs/expert-workflow.md) and a sourced
-  [comparison](docs/comparison.md), with explicit limits and source-branch examples.
+- A [team workflow](docs/expert-workflow.md) and a sourced
+  [comparison](docs/comparison.md), with coverage limits and CI examples.
 
 ### Changed
 
-- The README now separates published npm `0.3.0` from source-only provider, baseline
-  and CI-budget features. Package copy describes estimated footprint and optional
-  model-assisted review without implying exact per-line pricing or a new publication.
 - Claude instruction discovery follows a conservative Git-root-to-working-directory
-  chain, including `.claude/CLAUDE.md`; provider surfaces stay separate.
+  chain, including `.claude/CLAUDE.md`. Each provider has a separate inventory.
 - Codex's incomplete skill/code-mode attribution cannot support absence confidence or
   demotions. `--t2` and `--patch` remain Claude-profile features and reject explicit static mode.
 - Invalid options and incompatible baselines fail before output writes. Baseline writes
-  are explicit and atomic; source, report, patch and baseline destination collisions are
+  are explicit and atomic. Source, report, patch and baseline destination collisions are
   refused, as are symlinked artifact paths.
-- Malformed Claude telemetry is handled conservatively; incomplete usage is reported as
+- Malformed Claude telemetry is handled conservatively. Incomplete usage is reported as
   unknown or a measured subtotal. T2 attempts with unavailable usage or cost remain unknown.
 - CI no-session smoke checks now verify a successful static audit with unavailable
   behavioral/economic evidence, for both source and packaged execution.
-
-### Planned
-
-- **T3 — natural experiments.** Partly delivered in 0.2.2, and the rest is further away
-  than this entry used to claim. Git now serves as the intervention registry: a claim is
-  dated by the commit that last touched its own lines. The causal half — staggered
-  difference-in-differences — needs many units adopting the same advice on different dates,
-  and that means data across many machines. T0/T1 analysis reads local files without
-  collecting cross-user telemetry; optional T2 review does not provide that dataset.
-  What remains reachable on one machine is a before-and-after
-  comparison with a placebo check on claims that did not change, reported with its interval
-  and its sample. That is worth building when there is history to validate it against.
-- **T4 — field randomisation.** Vary the harness on runs that were going to happen anyway,
-  on dead-classified claims only. A randomised trial at zero incremental cost.
-- **Broader reader coverage.** Additional Codex formats and other harnesses such as
-  Antigravity; the supported Codex subset and exclusions are documented in the workflow.
 
 ## [0.3.0] — 2026-08-27
 
@@ -692,7 +700,8 @@ Initial implementation.
 - **The primary action is demotion, not deletion.** Moving an always-on block to on-demand
   is a large win at near-zero risk. Deletion is the rare case.
 
-[Unreleased]: https://github.com/alebgl77/harnessmeter/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/alebgl77/harnessmeter/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/alebgl77/harnessmeter/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/alebgl77/harnessmeter/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/alebgl77/harnessmeter/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/alebgl77/harnessmeter/compare/v0.2.0...v0.2.1

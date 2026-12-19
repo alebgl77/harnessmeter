@@ -2,13 +2,13 @@
 
 ## Scope of this policy
 
-The provider, static-audit and baseline behavior described here applies to the unreleased
-source branch. The published `0.3.0` package has a narrower Claude-only workflow. See the
-[coverage limits](docs/expert-workflow.md#coverage-and-limits) for supported input formats.
+This policy describes Harnessmeter 0.4.0. See the
+[coverage limits](docs/expert-workflow.md#coverage-and-limits) for supported input formats
+and the [migration guide](docs/expert-workflow.md#upgrade-to-040) for changes since 0.3.0.
 
 ## What harnessmeter reads
 
-The selected provider controls discovery; the tool does not merge both providers' files.
+Each audit reads one provider's files. The default profile is Claude Code.
 
 - **Claude sessions:** JSONL files under `CLAUDE_HOME/projects` (`~/.claude/projects` by
   default). The reader derives usage, tool activity, limited command information and
@@ -31,7 +31,8 @@ The selected provider controls discovery; the tool does not merge both providers
 excludes personal harness/configuration and installed user plugins, including project-local
 MCP declarations stored in personal `~/.claude.json`. In that mode, imports and symlinks
 cannot bring out-of-repository content into the supported harness inventory. It does not
-remove sensitive material already committed inside the repository.
+remove sensitive material already committed inside the repository. A project-only audit
+can still read sessions unless you also specify `--static`. Use both flags in CI.
 
 ## What harnessmeter writes
 
@@ -121,5 +122,4 @@ an assessment with a fix or explanation; this is a small project, not an SLA.
 
 ## Supported versions
 
-Pre-1.0: only the latest release is supported. Source-branch functionality is under review
-and does not represent an additional published release.
+Before 1.0, only the latest release is supported.

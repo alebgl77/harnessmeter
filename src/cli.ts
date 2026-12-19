@@ -24,7 +24,7 @@ import type { Analysis, Session } from './types.ts';
 import { VERSION } from './version.ts';
 
 const HELP = `
-harnessmeter ${VERSION} — price the leases your context window is carrying
+harnessmeter ${VERSION} — review agent instructions and check context budgets
 
   usage: npx harnessmeter [options]
 

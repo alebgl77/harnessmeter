@@ -3,13 +3,16 @@
 
 *.ts    text eol=lf
 *.js    text eol=lf
+*.mjs   text eol=lf
 *.json  text eol=lf
 *.md    text eol=lf
 *.yml   text eol=lf
 *.svg   text eol=lf
 
 *.png   binary
+*.gif   binary
 
 # Keep generated assets out of diffs and language stats.
 assets/*.svg linguist-documentation
 assets/*.png binary linguist-documentation
+assets/*.gif binary linguist-documentation
