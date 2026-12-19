@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { scanHarness } from '../src/harness.ts';
+import { estTokens, scanHarness } from '../src/harness.ts';
 import { buildPatch } from '../src/patch.ts';
 import type { Claim, Proposal } from '../src/types.ts';
 
@@ -41,6 +41,36 @@ function prose(title: string): string {
 function skill(name: string): string {
   return `---\nname: ${name}\ndescription: Explain the repository's architecture when investigating changes.\n---\nRead the relevant files and preserve established module boundaries.\n`;
 }
+
+test('skill and command estimates include multiline descriptions and exclude adjacent metadata', (t) => {
+  const { cwd } = fixture(t);
+  const first = 'x'.repeat(190);
+  const second = 'y'.repeat(189);
+  const fields = ['---', 'name: qa', 'metadata:', '  description: unrelated'];
+  const rest = ['allowed-tools:', '  - ' + 'z'.repeat(500), '---', 'b'.repeat(500)];
+  for (const [file, description, newline] of [
+    ['.claude/skills/folded/SKILL.md', ['>-', '  ' + first, '  ' + second], '\r\n'],
+    ['.claude/commands/literal.md', ['|', '  ' + first, '  ' + second], '\n'],
+    ['.claude/commands/wrapped.md', [first, '  ' + second], '\r\n'],
+    ['.claude/skills/inline/SKILL.md', [first + ' ' + second], '\n'],
+  ] as const) {
+    write(path.join(cwd, file), [...fields, 'description: ' + description.join(newline), ...rest].join(newline));
+  }
+  const { claims } = scanHarness(cwd, { includeUser: false });
+  assert.equal(claims.length, 4);
+  for (const claim of claims) {
+    assert.equal(claim.alwaysOnTokens, estTokens('qa'.length + 380 + 16), claim.label);
+    assert.ok(claim.alwaysOnTokens < claim.estTokens);
+  }
+});
+
+test('an empty description cannot absorb the next frontmatter field', (t) => {
+  const { cwd } = fixture(t);
+  write(path.join(cwd, '.agents/skills/empty/SKILL.md'),
+    ['---', 'description:', 'name: qa', 'metadata: trailing field', '---', 'Body'].join('\n'));
+  const { claims } = scanHarness(cwd, { provider: 'codex', includeUser: false });
+  assert.equal(claims[0].alwaysOnTokens, estTokens('qa'.length + 16));
+});
 
 test('Codex chooses nonempty overrides, preserves root-to-cwd order, and isolates dialects', (t) => {
   const { project, cwd, home, dir } = fixture(t);
@@ -134,6 +164,19 @@ test('Claude loads ancestors and .claude memory once, without conditional rules 
   assert.deepEqual(scan.files, [root, leaf, hidden, local]);
   assert.ok(scan.claims.every((c) => c.provider === 'claude'));
   for (const file of scan.files) assert.equal(reads.get(file), 1);
+});
+
+test('a shorter personal import reaches its children without widening a shared project rule', (t) => {
+  const { project, home } = fixture(t);
+  write(path.join(project, 'CLAUDE.md'), '@link.md');
+  write(path.join(project, 'link.md'), '@shared.md');
+  const shared = write(path.join(project, 'shared.md'), prose('Shared project rule') + '@child.md');
+  const child = write(path.join(project, 'child.md'), prose('Only in range from user memory'));
+  write(path.join(home, '.claude/CLAUDE.md'), '@../../repo/shared.md');
+  const { claims } = scanHarness(project);
+  const scopes = (file: string) => claims.filter((c) => c.source.file === file).map((c) => c.scope);
+  assert.deepEqual(scopes(shared), ['project']);
+  assert.deepEqual(scopes(child), ['user']);
 });
 
 test('project-only Claude excludes user memory, user imports, plugins and global MCP files', (t) => {

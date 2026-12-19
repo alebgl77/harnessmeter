@@ -43,10 +43,11 @@ test('semantic report colors retain readable small text in both themes', () => {
   }
 });
 
-test('both report denominators exclude unobservable slash commands', () => {
+test('both report denominators exclude short prose and unobservable slash commands', () => {
   const c = claim({ alwaysOnTokens: 100 });
-  const command = claim({ id: 'command', kind: 'command', alwaysOnTokens: 900 });
-  const a = analysis({ claims: [c, command], harnessEstTokens: 1000, deadSharePct: 100,
+  const command = claim({ id: 'command', kind: 'command', alwaysOnTokens: 895 });
+  const short = claim({ id: 'short', chars: 19, alwaysOnTokens: 5 });
+  const a = analysis({ claims: [c, command, short], harnessEstTokens: 1000, deadSharePct: 100,
     evidence: new Map([
       [c.id, { claimId: c.id, tier: 'T1', verdict: 'ballast', firedIn: 0, observedIn: 9, note: 'none' }],
       [command.id, { claimId: command.id, tier: 'none', verdict: 'unproven', firedIn: 0, observedIn: 9, note: 'unobservable' }],
@@ -55,6 +56,7 @@ test('both report denominators exclude unobservable slash commands', () => {
   for (const output of [renderHtml(a), renderTerminal(a)]) {
     const section = output.slice(output.indexOf('DEAD SHARE'), output.indexOf('LEASE LEDGER'));
     assert.match(section, /100 eligible/);
+    assert.match(section, /prose under 40 characters/i);
     assert.doesNotMatch(section, /of 1,000 tok/);
   }
 });

@@ -17,6 +17,7 @@
 import type { Claim, ClaimEvidence, Session } from './types.ts';
 import { ask, extractJson, type AgentInfo } from './agent.ts';
 import { eligibleSessionsForClaim, runEvidence } from './evidence.ts';
+import { isShortProse } from './claim-metrics.ts';
 
 const CLAIMS_PER_CALL = 12;
 const SESSIONS_SAMPLED = 18;
@@ -156,7 +157,7 @@ export type RunT2Options = {
 /** Claims worth escalating: unproven or unrulable at T0/T1, not protected, actually costly. */
 export function t2Candidates(claims: Claim[], evidence: Map<string, ClaimEvidence>): Claim[] {
   return claims.filter((c) => {
-    if (c.protected) return false;
+    if (c.protected || isShortProse(c)) return false;
     if (c.alwaysOnTokens <= 0) return false;
     const ev = evidence.get(c.id);
     if (!ev) return false;

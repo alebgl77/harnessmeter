@@ -271,6 +271,38 @@ test('an import cycle terminates', () => {
   assert.equal(claims.length, 1);
 });
 
+test('a shorter import path still reaches the second level across orders and memory roots', (t) => {
+  const dir = tmp('hm-import-diamond-');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const body = 'This instruction has enough detail to stand on its own.';
+  write(dir, 'a.md', [body, '@b.md']);
+  write(dir, 'b.md', [body, '@c.md']);
+  write(dir, 'c.md', [body, '@d.md']);
+  write(dir, 'd.md', [body]);
+  for (const [first, second] of [['@a.md\n@b.md', ''], ['@b.md\n@a.md', ''], ['@a.md', '@b.md']]) {
+    write(dir, 'CLAUDE.md', [first]);
+    write(dir, 'CLAUDE.local.md', [second]);
+    const scan = scanHarness(dir, { includeUser: false });
+    const imported = scan.claims.map((c) => path.basename(c.source.file)).filter((file) => !file.startsWith('CLAUDE'));
+    assert.deepEqual(imported.sort(), ['a.md', 'b.md', 'c.md']);
+  }
+});
+
+test('a large memory file preserves each raw section and its original line range', (t) => {
+  const dir = tmp('hm-sections-');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const sections = Array.from({ length: 512 }, (_, i) =>
+    '# Section ' + i + '\nAlways run the project-specific checks for module ' + i + '.\n');
+  write(dir, 'CLAUDE.md', [sections.join('\n').replace(/\n/g, '\r\n')]);
+  const { claims, bodies } = scanHarness(dir, { includeUser: false });
+  assert.equal(claims.length, sections.length);
+  for (const [i, claim] of claims.entries()) {
+    assert.equal(claim.source.startLine, i * 3 + 1);
+    assert.equal(claim.source.endLine, i * 3 + 3);
+    assert.equal(bodies.get(claim.id), sections[i]);
+  }
+});
+
 test('an import chain stops at the documented depth', () => {
   const dir = tmp('hm-depth-');
   const link = (n: number, next?: number) => [

@@ -8,6 +8,17 @@ versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 These changes are available from source and have not been published as a new npm version.
 
+### Audit accuracy and performance
+
+- Count short instructions, multiline skill and command descriptions, and imports
+  reachable within two levels regardless of traversal order. Review existing baselines
+  after upgrading. Short sections remain outside demotion proposals and paid review.
+- Accept exact growth limits such as 100 to 107 estimated tokens at 7%.
+- Limit tool-name evidence to sessions eligible for each rule. Distinguish `cargo test`
+  from `cargo build` in shell observations.
+- Reuse file identities and line arrays across sections. Stop reading incompatible
+  rollouts once their project or inherited history rules them out.
+
 ### Coherence audit
 
 - Share report availability and cache populations between terminal and HTML output.

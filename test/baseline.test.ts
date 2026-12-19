@@ -136,6 +136,15 @@ test('budgets enforce inclusive boundaries and zero-baseline growth safely', () 
   assert.throws(() => evaluateBudget(Infinity, {}));
 });
 
+test('growth at the exact decimal limit passes without rounding down a real violation', () => {
+  for (const [current, baselineTokens, limit] of [[107, 100, 7], [113, 100, 13], [427, 400, 6.75], [207, 200, 3.5]]) {
+    const result = evaluateBudget(current, { baselineTokens, maxGrowth: limit });
+    assert.equal(result.checks[0].actual, limit);
+    assert.equal(result.passed, true);
+    assert.equal(evaluateBudget(current, { baselineTokens, maxGrowth: limit - 0.000001 }).passed, false);
+  }
+});
+
 test('arguments reject typos, missing values, nonfinite numbers and unsupported combinations', () => {
   for (const args of [['--unknown'], ['stray'], ['--out'], ['--provider'], ['--provider', 'cursor'], ['--limit', '0'],
     ['--limit', '1.5'], ['--limit', 'Infinity'], ['--limit', 'NaN'], ['--max-tokens', '-1'], ['--max-tokens', '9007199254740992'],

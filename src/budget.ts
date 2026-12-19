@@ -11,7 +11,9 @@ export type Budget = { passed: boolean; checks: BudgetCheck[]; violations: Budge
 /** Growth from zero is explicitly unbounded, never serialized as Infinity or NaN. */
 export function growthPercent(current: number, baseline: number): number | null {
   if (baseline === 0) return current === 0 ? 0 : null;
-  const result = ((current - baseline) / baseline) * 100;
+  // Scale the integer delta first. Dividing first turns 7/100 into a value
+  // just above 7% and fails an inclusive limit at exactly 107 tokens.
+  const result = ((current - baseline) * 100) / baseline;
   return Number.isFinite(result) ? result : null;
 }
 

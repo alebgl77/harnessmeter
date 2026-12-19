@@ -61,10 +61,10 @@ function scanContext(options: HarnessScanOptions = {}): ScanContext {
 
 function snapshotFile(file: string, context: ScanContext): HarnessFileSnapshot | undefined {
   const absolute = path.resolve(file);
-  if (context.allowedRoot && !withinRoot(absolute, context.allowedRoot)) return undefined;
   const cached = context.snapshot.get(absolute);
   if (cached) return cached;
   if (context.missing.has(absolute)) return undefined;
+  if (context.allowedRoot && !withinRoot(absolute, context.allowedRoot)) return undefined;
   const identity = fileKey(absolute);
   const sameFile = context.byFile.get(identity);
   if (sameFile) {
@@ -249,9 +249,22 @@ function mkClaim(
 function skillDescriptionChars(body: string): number {
   const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(body);
   if (!fm) return Math.min(body.length, 200);
-  const desc = /^description:\s*([\s\S]*?)(?=\r?\n[a-zA-Z_-]+:|$)/m.exec(fm[1]);
-  const name = /^name:\s*(.*)$/m.exec(fm[1]);
-  return (desc?.[1]?.trim().length ?? 0) + (name?.[1]?.trim().length ?? 0) + 16;
+  const name = /^name:[ \t]*(.*)$/m.exec(fm[1])?.[1].trim() ?? '';
+  const lines = fm[1].split(/\r?\n/);
+  const start = lines.findIndex((line) => line.startsWith('description:'));
+  if (start < 0) return name.length + 16;
+
+  // Count indented continuations up to the next top-level field. A folded
+  // space and a literal newline each cost one character in this estimate.
+  const first = lines[start].slice('description:'.length).trim();
+  const block = /^[>|](?:[+-]?[1-9]?|[1-9][+-])(?:\s+#.*)?$/.test(first);
+  const parts = block ? [] : [first];
+  for (let i = start + 1; i < lines.length; i++) {
+    if (/^\S/.test(lines[i])) break;
+    if (!block && /^\s*#/.test(lines[i])) continue;
+    parts.push(lines[i].trim());
+  }
+  return name.length + parts.join('\n').trim().length + 16;
 }
 
 /**
@@ -287,7 +300,7 @@ export function extractProseClaims(
 
   const flush = (endLine: number) => {
     const body = buf.join('\n').trim();
-    if (body.length < 40) return; // ignore trivia
+    if (!body) return;
     // The id must survive an edit somewhere else in the file, so it is built from what
     // the section IS, not from where it happens to sit. A line number in the id makes
     // every claim a new claim the moment anything above it grows.
@@ -341,6 +354,7 @@ export function extractImportClaims(
   depth = 0,
   used = new Map<string, number>(),
   context?: ScanContext,
+  importDepths = new Map<string, number>(),
 ): Claim[] {
   if (depth >= MAX_IMPORT_DEPTH || !fs.existsSync(file)) return [];
   // `seen` holds files whose prose has been claimed. The root goes in so a chain that
@@ -364,15 +378,20 @@ export function extractImportClaims(
     const m = /^\s*@(\S+)\s*$/.exec(line);
     if (!m) continue;
     const target = resolveImport(m[1], file);
-    if (!target) continue;
-    // Resident once, however many memory files name it. The guard below only stops
-    // re-entry, so the target is claimed here before anything reads it twice.
+    if (!target || (context?.allowedRoot && !withinRoot(target, context.allowedRoot))) continue;
+    // Keep ownership with the first source (project roots precede user memory).
+    // A shorter path can still reach new children. Reserved roots have depth zero.
     const targetKey = fileKey(target);
-    if (seen.has(targetKey)) continue;
-    seen.add(targetKey);
-    const shown = `${path.basename(file)} @${path.basename(target)}`;
-    claims.push(...extractProseClaims(target, scope, shown, used, context));
-    claims.push(...extractImportClaims(target, scope, seen, depth + 1, used, context));
+    const nextDepth = depth + 1;
+    if (seen.has(targetKey)) {
+      if ((importDepths.get(targetKey) ?? 0) <= nextDepth) continue;
+    } else {
+      seen.add(targetKey);
+      const shown = `${path.basename(file)} @${path.basename(target)}`;
+      claims.push(...extractProseClaims(target, scope, shown, used, context));
+    }
+    importDepths.set(targetKey, nextDepth);
+    claims.push(...extractImportClaims(target, scope, seen, nextDepth, used, context, importDepths));
   }
   return claims;
 }
@@ -675,6 +694,7 @@ export function scanHarness(cwd: string, options: HarnessScanOptions = {}): Harn
   // Reserve every instruction root before following imports. Otherwise a root that
   // another root imports is counted once as an import and again as a direct source.
   const imported = new Set(roots.map(({ file }) => fileKey(file)));
+  const importDepths = new Map<string, number>();
   const loaded = new Set<string>();
   for (const { file, scope } of roots) {
     const key = fileKey(file);
@@ -682,7 +702,7 @@ export function scanHarness(cwd: string, options: HarnessScanOptions = {}): Harn
     loaded.add(key);
     const display = scope === 'project' ? path.relative(cwd, file).split(path.sep).join('/') : undefined;
     claims.push(...extractProseClaims(file, scope, display, ids, context));
-    if (provider === 'claude') claims.push(...extractImportClaims(file, scope, imported, 0, ids, context));
+    if (provider === 'claude') claims.push(...extractImportClaims(file, scope, imported, 0, ids, context, importDepths));
   }
 
   if (provider === 'codex') {
@@ -709,9 +729,13 @@ export function scanHarness(cwd: string, options: HarnessScanOptions = {}): Harn
   // other, so the invariant is enforced here rather than assumed.
   const byId = new Map<string, Claim>();
   const sources = new Set<string>();
+  const sourceKeys = new Map<string, string>();
   for (const c of claims) {
     c.provider = provider;
-    const source = `${c.kind}:${fileKey(c.source.file)}:${c.source.startLine}:${c.source.endLine}`;
+    const { file, startLine, endLine } = c.source;
+    const key = sourceKeys.get(file) ?? fileKey(file);
+    sourceKeys.set(file, key);
+    const source = `${c.kind}:${key}:${startLine}:${endLine}`;
     if (c.kind !== 'mcp-server' && sources.has(source)) continue;
     sources.add(source);
     if (c.kind === 'mcp-server' && byId.has(c.id)) continue;
@@ -726,11 +750,18 @@ export function scanHarness(cwd: string, options: HarnessScanOptions = {}): Harn
 
   const files = [...new Set(unique.map((c) => c.source.file))];
   const bodies = new Map<string, string>();
+  // Prose sections are emitted together. Split once per file and release the
+  // previous line array as soon as the scanner moves to the next source.
+  let previous: HarnessFileSnapshot | undefined;
+  let lines: string[] = [];
   for (const claim of unique) {
     if (claim.source.startLine < 1) continue;
     const entry = context.snapshot.get(path.resolve(claim.source.file));
     if (!entry) continue;
-    const lines = entry.text.split(/\r?\n/);
+    if (entry !== previous) {
+      lines = entry.text.split(/\r?\n/);
+      previous = entry;
+    }
     bodies.set(
       claim.id,
       lines.slice(claim.source.startLine - 1, claim.source.endLine).join('\n'),

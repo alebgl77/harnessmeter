@@ -119,7 +119,9 @@ Reports show measured subtotals when telemetry is incomplete. An unknown value i
 displayed as a free bill or proof that an instruction was unused. Reports and JSON can
 expose local paths and harness structure: review them before sharing.
 
-The dead-share denominator excludes commands whose invocations cannot be observed.
+Short instructions count toward budgets. Sections under 40 characters stay out of
+demotion proposals and paid review. The dead-share calculation excludes those sections
+and commands whose invocations cannot be observed.
 When today's estimated inventory exceeds the historical first-turn prompt, the report
 discloses the mismatch instead of drawing a prefix breakdown above 100%. Estimated token
 savings are not financial payback or a guarantee of better task performance.

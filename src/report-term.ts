@@ -122,10 +122,13 @@ export function renderTerminal(a: Analysis, context: ReportContext = {}): string
   const col = pct > 50 ? rust : pct > 25 ? amber : green;
   p(canJudgeAbsence ? `    ${col(bar(pct / 100))}  ${bold(pct.toFixed(0) + '%')}` : `    ${grey('not evaluated')}`);
   p(`    ${grey(`of ${n(deadShareTokens)} eligible tok across ${eligibleClaims} claims`)}`);
+  if (deadShareTokens < a.harnessEstTokens) {
+    p(`    ${dim('Excludes prose under 40 characters and commands with unobservable invocations.')}`);
+  }
   p();
   if (prefixComparable) {
     p(`    ${dim(`scope: those claims are ${attributedPct.toFixed(0)}% of your ${n(a.medianPrefixTokens)}-tok prefix.`)}`);
-    p(`    ${dim(`the other ${n(a.residualTokens)} tok is unattributed and not judged here.`)}`);
+    p(`    ${dim(`${n(a.residualTokens)} tok remain unattributed after the full inventory.`)}`);
   } else {
     p(`    ${dim('scope: the harness claims are estimated; their share of the prefix is unknown.')}`);
     p(`    ${dim('the unattributed remainder is unknown and is not judged here.')}`);

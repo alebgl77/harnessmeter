@@ -13,6 +13,7 @@
  */
 
 import type { Claim, ClaimEvidence, Session, Verdict } from './types.ts';
+import { isShortProse } from './claim-metrics.ts';
 
 /**
  * Tool names a rule can be checked against.
@@ -57,17 +58,22 @@ function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, (m) => '\\' + m);
 }
 
-/** Every tool name seen in the corpus, plus the seed, compiled once per run. */
-function buildVocab(facts: SessionFact[]): ToolWord[] {
+/** Share compiled patterns across populations, never the set of observed names. */
+function buildVocab(facts: SessionFact[], compiled: Map<string, ToolWord>): ToolWord[] {
   const names = new Set<string>(TOOL_VOCAB_SEED);
   for (const fact of facts) for (const name of fact.tools) names.add(name);
-  return [...names]
-    .filter((n) => n.length >= 3 && n.length <= 120 && !GENERIC_DISPATCH.has(n))
-    .map((name) => ({
-      name,
-      // `_` is a word character, so \b would not separate mcp__x__y from mcp__x__yz.
-      re: new RegExp(`(^|[^A-Za-z0-9_])${escapeRe(name)}([^A-Za-z0-9_]|$)`),
-    }));
+  const vocab: ToolWord[] = [];
+  for (const name of names) {
+    if (name.length < 3 || name.length > 120 || GENERIC_DISPATCH.has(name)) continue;
+    let word = compiled.get(name);
+    if (!word) {
+      const re = new RegExp(`(^|[^A-Za-z0-9_])${escapeRe(name)}([^A-Za-z0-9_]|$)`);
+      word = { name, re };
+      compiled.set(name, word);
+    }
+    vocab.push(word);
+  }
+  return vocab;
 }
 
 /** Commands a rule may prescribe, and the probe that looks for them in a shell trace. */
@@ -80,7 +86,8 @@ const COMMAND_PATTERNS: { re: RegExp; probe: RegExp }[] = [
   { re: /\bprettier\b/i, probe: /\bprettier\b/i },
   { re: /\bruff\b/i, probe: /\bruff\b/i },
   { re: /\bgit commit\b/i, probe: /\bgit commit\b/i },
-  { re: /\bcargo (test|build)\b/i, probe: /\bcargo (test|build)\b/i },
+  { re: /\bcargo test\b/i, probe: /\bcargo test\b/i },
+  { re: /\bcargo build\b/i, probe: /\bcargo build\b/i },
   { re: /\bgo test\b/i, probe: /\bgo test\b/i },
 ];
 
@@ -122,6 +129,7 @@ export type EvidenceInput = {
 
 type Index = {
   sessions: SessionFact[];
+  vocab?: ToolWord[];
   /** How many sessions were in scope before the claim's age narrowed it. */
   pool: number;
   skillHits: Map<string, number>;
@@ -229,9 +237,7 @@ export function runEvidence({
     return fact;
   });
 
-  // A ~/.claude claim is loaded in every session; a project claim only in its own.
-  // Judging each against the wrong population is how false ballast is made.
-  const vocab = buildVocab(facts);
+  const compiledTools = new Map<string, ToolWord>();
 
   // A plugin skill is labelled plugin:name and attribution may record either form, so the
   // bare name is a useful fallback — but only while it belongs to one skill. When a
@@ -345,7 +351,8 @@ export function runEvidence({
         break;
       }
       default: {
-        // Prose. T1: does it prescribe something we can look for?
+        // A tool seen only outside this population cannot establish observability here.
+        const vocab = idx.vocab ??= buildVocab(idx.sessions, compiledTools);
         const { tools, commandMask, commandCount } = checkableSignals(body, vocab);
         if (tools.length === 0 && commandCount === 0) {
           ev = {
@@ -354,7 +361,9 @@ export function runEvidence({
             verdict: claim.protected ? 'protected' : 'unproven',
             firedIn: 0,
             observedIn: total,
-            note: 'no mechanically checkable consequence — needs T2 judgement',
+            note: isShortProse(claim)
+              ? 'short instruction counted in the footprint, excluded from T2 review'
+              : 'no mechanically checkable consequence — needs T2 judgement',
           };
           break;
         }
@@ -474,7 +483,7 @@ export function confidenceFor(observedIn: number): 'high' | 'medium' | 'low' {
 
 /** A silence is only as strong as the sample it was measured over. Say how strong. */
 function withBound(note: string, fired: number, total: number, claim: Claim): string {
-  if (claim.provider === 'codex' || fired > 0 || total <= 0) return note;
+  if (claim.provider === 'codex' || isShortProse(claim) || fired > 0 || total <= 0) return note;
   const pct = zeroHitUpperBound(total) * 100;
   return `${note} — rules out a rate above ${pct < 10 ? pct.toFixed(1) : pct.toFixed(0)}% (95%)`;
 }
@@ -484,7 +493,7 @@ function verdictFor(claim: Claim, fired: number, total: number): Verdict {
   if (total === 0) return 'unproven';
   // Never fired. Whether that means dead depends entirely on how many chances it had.
   if (fired === 0) {
-    if (claim.provider === 'codex') return 'unproven';
+    if (claim.provider === 'codex' || isShortProse(claim)) return 'unproven';
     return zeroHitUpperBound(total) <= BALLAST_MAX_BOUND ? 'ballast' : 'unproven';
   }
   // Firing somewhere is not the same as being load-bearing. One hit in three hundred
