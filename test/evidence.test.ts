@@ -224,6 +224,21 @@ test('a rule prescribing a command is confirmed by the shell trace', () => {
   assert.equal(ev.firedIn, 1);
 });
 
+test('cargo test and cargo build require their own shell traces', () => {
+  const claims = ['cargo test', 'cargo build'].map((id) => claim({ id }));
+  const bodies = new Map(claims.map((c) => [c.id, `Run ${c.id} before committing.`]));
+  for (const command of ['cargo test', 'cargo build']) {
+    const sessions = [session('p', [turn(['Bash'], [`${command} --workspace`])])];
+    const evidence = runEvidence({ claims, sessions, bodies, currentProject: 'p' });
+    for (const c of claims) {
+      const ev = evidence.get(c.id)!;
+      assert.equal(ev.tier, 'T1');
+      assert.equal(ev.firedIn, c.id === command ? 1 : 0, `${c.id} vs ${command}`);
+      assert.equal(ev.verdict, c.id === command ? 'load-bearing' : 'unproven');
+    }
+  }
+});
+
 test('a rule prescribing a command that never ran, over enough sessions, is ballast', () => {
   const c = claim({ id: 'cmd-miss' });
   const ev = runEvidence({
@@ -312,6 +327,36 @@ test('a rule naming an MCP tool is checkable', () => {
   }).get(c.id)!;
   assert.equal(ev.tier, 'T1');
   assert.equal(ev.verdict, 'load-bearing');
+});
+
+test('a tool seen only outside the eligible population cannot turn silence into ballast', () => {
+  const recent = '2026-07-01T00:00:00Z';
+  const modifiedMs = Date.parse('2026-06-01T00:00:00Z');
+  const source = { ...claim().source, modifiedMs };
+  const claims = [
+    claim({ id: 'user', scope: 'user', source }),
+    claim({ id: 'old-rule' }),
+    claim({ id: 'codex', provider: 'codex', source }),
+    claim({ id: 'current', source }),
+  ];
+  const tool = 'mcp__acme__deploy';
+  const sessions = [
+    ...Array.from({ length: 5 }, () => session('mine', [turn([], [], recent)])),
+    session('other', [turn([tool], [], recent)]),
+    session('mine', [turn([tool], [], '2026-01-01T00:00:00Z')]),
+    { ...session('mine', [turn([tool], [], recent)]), provider: 'codex' as const },
+  ];
+  const bodies = new Map(claims.map((c) => [c.id, `Call ${tool}.`]));
+  const evidence = runEvidence({ claims, sessions, bodies, currentProject: 'mine' });
+  for (const id of ['user', 'old-rule', 'codex']) {
+    assert.equal(evidence.get(id)?.firedIn, 1, id);
+    assert.equal(evidence.get(id)?.verdict, 'load-bearing', id);
+  }
+  const current = evidence.get('current')!;
+  assert.equal(current.observedIn, 5);
+  assert.equal(current.firedIn, 0);
+  assert.equal(current.verdict, 'unproven');
+  assert.equal(current.tier, 'none');
 });
 
 test('a tool name is matched whole, not as a prefix', () => {

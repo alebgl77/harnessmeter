@@ -145,7 +145,7 @@ The existing analysis fields are retained with these additive CLI fields:
 | `telemetryCoverage` | `status` (`full`, `partial`, `none`), known/total turns, and prefix/cache session counts |
 | `spendKnown`, `cacheEconomicsKnown` | Availability indicators; `false` prohibits interpreting placeholder values as measurements |
 | `absenceEvidenceKnown` | Whether the observation channel supports absence inference; this does not establish that any sessions were observed |
-| `deadShareTokens` | Estimated tokens in the denominator of `deadSharePct`; excludes commands with unobservable invocations |
+| `deadShareTokens` | Estimated tokens in the denominator of `deadSharePct`, excluding prose under 40 characters and commands with unobservable invocations |
 | `prefixBreakdownKnown` | `false` when no compatible prompt is measured or the current inventory exceeds it; `residualTokens` must then be treated as unavailable |
 | `medianCacheTurnsPerSession` | Median turns in the complete cache-compatible sessions used for savings and cache ratios |
 
@@ -190,8 +190,19 @@ generated skill trigger before applying the printed command; the tool never appl
 Both profiles use the nearest Git root through the current directory as the conservative
 project instruction chain. A worktree `.git` file is recognized. Without a Git marker,
 only the current directory is treated as project-owned. Ancestors outside that boundary
-are not inferred, and runtime loading is not fully reconstructed. Prose sections shorter
-than 40 characters are ignored by the current extractor.
+are not inferred, and runtime loading is not fully reconstructed.
+
+The inventory counts every nonempty prose section. A short rule such as `Never commit secrets.`
+contributes to the baseline and token budget. Sections under 40 characters after trimming
+are excluded from the dead-share calculation, demotion proposals and T2 review. Positive
+tool observations and prevention labels remain visible. Skill and command estimates include
+indented description lines, including folded and literal blocks. This is a character estimate
+for common frontmatter forms, without full YAML parsing.
+
+Claude imports are followed up to two levels from each memory root. A file reached by
+several paths counts once. A shorter path can expose more imports within the same limit.
+When updating from an earlier checkout, review baseline changes on the same project revision.
+Newly counted sections and descriptions can increase the estimate without a file edit.
 
 | Surface | Claude profile | Codex profile |
 |---|---|---|

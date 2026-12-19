@@ -58,18 +58,22 @@ function delta(a: Counters, b: Counters): Counters | undefined {
   return Object.values(value).every(metric) && value.cached <= value.input && value.reasoning <= value.output ? value : undefined;
 }
 
-/** Read line by line with a hard cap; oversized or truncated records cannot exhaust RAM. */
-async function readLines(file: string, ingest: (line: string) => void): Promise<boolean> {
+/** Bound each line. Returning false from ingest rejects the entire rollout and closes the stream. */
+async function readLines(file: string, ingest: (line: string) => false | void): Promise<boolean> {
   const stream = fs.createReadStream(file, { highWaterMark: 64 * 1024 });
   const maxBytes = 16 * 1024 * 1024;
   let fragments: Buffer[] = [];
   let length = 0;
   let discard = false;
   const finish = () => {
-    if (!discard && length > 0) ingest(Buffer.concat(fragments, length).toString('utf8'));
+    if (!discard && length > 0) {
+      const bytes = fragments.length === 1 ? fragments[0] : Buffer.concat(fragments, length);
+      if (ingest(bytes.toString('utf8')) === false) return false;
+    }
     fragments = [];
     length = 0;
     discard = false;
+    return true;
   };
   try {
     for await (const raw of stream) {
@@ -83,18 +87,21 @@ async function readLines(file: string, ingest: (line: string) => void): Promise<
           else fragments.push(chunk.subarray(start, end));
         }
         if (newline < 0) break;
-        finish();
+        if (!finish()) return false;
         start = newline + 1;
       }
     }
-    finish();
-    return true;
+    return finish();
   } catch { return false; }
   finally { stream.destroy(); }
 }
 
 /** Read one rollout. Ambiguous multi-project/forked histories are excluded conservatively. */
-export async function readCodexSession(file: string): Promise<Session | undefined> {
+export function readCodexSession(file: string): Promise<Session | undefined> {
+  return readRollout(file);
+}
+
+async function readRollout(file: string, expectedProject?: string): Promise<Session | undefined> {
   const session: Session = {
     id: path.basename(file, '.jsonl'), provider: 'codex', cacheEconomicsKnown: false,
     project: '', turns: [], skillsUsed: new Set(), mcpServersUsed: new Set(), subagentsUsed: new Set(),
@@ -106,7 +113,6 @@ export async function readCodexSession(file: string): Promise<Session | undefine
   let sawTotal = false;
   let continuousCounters = true;
   let sawMeta = false;
-  let ambiguous = false;
   const seenCalls = new Set<string>();
   const begin = (timestamp?: string): Turn => pending ??= {
     model, usage: zeroUsage(), usageKnown: false, tools: [], commands: [], timestamp,
@@ -115,11 +121,15 @@ export async function readCodexSession(file: string): Promise<Session | undefine
     if (pending) session.turns.push(pending);
     pending = undefined;
   };
-  const setCwd = (cwd: unknown) => {
-    if (typeof cwd !== 'string' || !cwd) return;
+  const acceptCwd = (cwd: unknown) => {
+    // Missing metadata can be completed by turn_context. A conflicting project is final.
+    if (typeof cwd !== 'string' || !cwd || cwd === session.cwd) return true;
     const identity = codexProjectId(cwd);
-    if (session.project && identity !== session.project) ambiguous = true;
-    else { session.cwd = cwd; session.project = identity; }
+    if (expectedProject !== undefined && identity !== expectedProject) return false;
+    if (session.project && identity !== session.project) return false;
+    session.cwd = cwd;
+    session.project = identity;
+    return true;
   };
   const success = await readLines(file, (line) => {
     const entry = decode(line);
@@ -132,15 +142,14 @@ export async function readCodexSession(file: string): Promise<Session | undefine
       if (sawMeta) return;
       sawMeta = true;
       if (typeof payload.id === 'string' && payload.id) session.id = payload.id;
-      if (payload.forked_from_id || payload.history_base) ambiguous = true;
-      setCwd(payload.cwd);
+      if (payload.forked_from_id || payload.history_base || !acceptCwd(payload.cwd)) return false;
       const git = record(payload.git);
       if (typeof git?.branch === 'string') session.gitBranch = git.branch;
       return;
     }
     if (entry.type === 'turn_context') {
+      if (!acceptCwd(payload.cwd)) return false;
       flush();
-      setCwd(payload.cwd);
       model = typeof payload.model === 'string' && payload.model ? payload.model : 'unknown';
       return;
     }
@@ -207,7 +216,7 @@ export async function readCodexSession(file: string): Promise<Session | undefine
     flush();
   });
   flush();
-  return success && !ambiguous && session.project && session.turns.length ? session : undefined;
+  return success && session.project && session.turns.length ? session : undefined;
 }
 
 export type CodexScanOptions = {
@@ -240,12 +249,12 @@ export async function scanCodexSessions(opts: CodexScanOptions = {}): Promise<Se
   walk(path.join(codexHome(), 'sessions'));
   walk(path.join(codexHome(), 'archived_sessions'));
   files.sort((a, b) => b.mtime - a.mtime || a.file.localeCompare(b.file));
-  const currentProject = codexProjectId(opts.cwd ?? process.cwd());
+  const currentProject = opts.all ? undefined : codexProjectId(opts.cwd ?? process.cwd());
   const sessions: Session[] = [];
   const seen = new Set<string>();
   for (const { file } of files) {
-    const session = await readCodexSession(file);
-    if (!session || (!opts.all && session.project !== currentProject) || seen.has(session.id)) continue;
+    const session = await readRollout(file, currentProject);
+    if (!session || seen.has(session.id)) continue;
     seen.add(session.id);
     sessions.push(session);
     if (opts.limit !== undefined && sessions.length >= opts.limit) break;

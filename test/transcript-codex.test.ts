@@ -118,6 +118,8 @@ test('Codex excludes inherited/forked and multi-project rollouts to prevent doub
   const forked = { ...fork, payload: { ...fork.payload, forked_from_id: 'parent' } };
   assert.equal(await readCodexSession(fixture(t, [forked, context(), count()])), undefined);
   assert.equal(await readCodexSession(fixture(t, [meta(), context(), count(), context('other', '/other/project'), count(usage(200, 120, 40, 20), usage())])), undefined);
+  // The final record has no newline. A conflict there must also discard earlier turns.
+  assert.equal(await readCodexSession(fixture(t, [meta(), count(), context('other', '/other/project')])), undefined);
   const copiedMeta = (await readCodexSession(fixture(t, [meta(), meta('parent', '/other/project'), context(), count()])))!;
   assert.equal(copiedMeta.id, 's1');
   assert.equal(copiedMeta.project, codexProjectId(cwd));
@@ -129,7 +131,7 @@ test('Codex canonical project IDs distinguish sibling paths and normalize Window
   assert.notEqual(codexProjectId('/work/repo'), codexProjectId('/work/repo-other'));
 });
 
-test('Codex scanner respects CODEX_HOME, project isolation, archives, limits and duplicate session IDs', async (t) => {
+function scanHome(t: TestContext): string {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-codex-scan-'));
   const previousHome = process.env.CODEX_HOME;
   process.env.CODEX_HOME = home;
@@ -137,6 +139,48 @@ test('Codex scanner respects CODEX_HOME, project isolation, archives, limits and
     if (previousHome === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = previousHome;
     fs.rmSync(home, { recursive: true, force: true });
   });
+  return home;
+}
+
+test('Codex scanner stops reading ineligible rollouts as soon as their ownership is known', async (t) => {
+  const dir = path.join(scanHome(t), 'sessions');
+  fs.mkdirSync(dir);
+  const other = cwd + '-other';
+  const cases = {
+    otherMeta: [meta('other', other)],
+    otherContext: [context('other', other)],
+    fork: [{ type: 'session_meta', payload: { forked_from_id: 'parent' } }],
+    inherited: [{ type: 'session_meta', payload: { history_base: 'parent' } }],
+    mixed: [meta(), count(), context('other', other)],
+  };
+  const tail = 'x'.repeat(1024 * 1024);
+  for (const [name, lines] of Object.entries(cases)) {
+    const header = [...lines, count()].map((line) => JSON.stringify(line)).join('\n');
+    fs.writeFileSync(path.join(dir, name + '.jsonl'), header + '\n' + tail);
+  }
+  const streams = t.mock.method(fs, 'createReadStream');
+  assert.deepEqual(await scanCodexSessions({ cwd, limit: 1 }), []);
+  assert.equal(streams.mock.callCount(), Object.keys(cases).length);
+  for (const { result } of streams.mock.calls) {
+    assert.ok(result?.destroyed);
+    // Allow stream read-ahead without relying on I/O timing or the exact chunk size.
+    assert.ok(result.bytesRead < tail.length, 'unexpected full read of ' + result.path);
+  }
+});
+
+test('Codex scans can establish ownership from turn context and reuse an unchanged cwd', async (t) => {
+  const dir = path.join(scanHome(t), 'sessions');
+  fs.mkdirSync(dir);
+  const lines = [context(), count(), context(), context(), count(usage(200, 120, 40, 20), usage())];
+  fs.writeFileSync(path.join(dir, 'no-meta.jsonl'), lines.map((line) => JSON.stringify(line)).join('\n'));
+  const resolve = t.mock.method(fs.realpathSync, 'native');
+  const sessions = await scanCodexSessions({ cwd });
+  assert.deepEqual(sessions.map((s) => [s.id, s.turns.length]), [['no-meta', 2]]);
+  assert.equal(resolve.mock.calls.filter(({ arguments: [file] }) => file === cwd).length, 2);
+});
+
+test('Codex scanner respects CODEX_HOME, project isolation, archives, limits and duplicate session IDs', async (t) => {
+  const home = scanHome(t);
   const write = (relative: string, id: string, directory: string, modified: number) => {
     const file = path.join(home, relative);
     fs.mkdirSync(path.dirname(file), { recursive: true });

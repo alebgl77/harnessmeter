@@ -11,7 +11,7 @@ import { alwaysOnCost, isKnownModel, turnCostUsd } from './pricing.ts';
 import { confidenceFor, runEvidence, zeroHitUpperBound } from './evidence.ts';
 import { scanHarness, type HarnessScanOptions, type HarnessSnapshot } from './harness.ts';
 import type { T2Result } from './evidence-t2.ts';
-import { deadShareClaims } from './claim-metrics.ts';
+import { deadShareClaims, isShortProse } from './claim-metrics.ts';
 
 function median(xs: number[]): number {
   if (xs.length === 0) return 0;
@@ -108,13 +108,14 @@ export function analyze(
     counts.all++;
     if (currentProject === undefined || session.project === currentProject) counts.project++;
   }
-  const absenceEvidenceKnown = claims.length > 0 && claims.every((claim) =>
+  const reviewable = claims.filter((claim) => !isShortProse(claim));
+  const absenceEvidenceKnown = reviewable.length > 0 && reviewable.every((claim) =>
     claim.provider !== 'codex' && evidence.get(claim.id)?.absenceEvidenceKnown !== false,
   );
   // Unrelated providers cannot invalidate observable Claude claims, but a Codex claim
   // has no statistical absence resolution. The corpus is only a ceiling. Evidence records
   // left after provider, project, age and T2 sampling filters; never rescan its turns.
-  const judgedAgainst = absenceEvidenceKnown ? claims.reduce((floor, claim) => {
+  const judgedAgainst = absenceEvidenceKnown ? reviewable.reduce((floor, claim) => {
     const counts = populations.get(claim.provider ?? 'claude');
     const observed = evidence.get(claim.id)?.observedIn;
     const measured = typeof observed === 'number' && Number.isFinite(observed)
@@ -149,7 +150,7 @@ export function analyze(
     if (!ev) continue;
 
     // Prevention claims are never proposed for removal. Their yield is inverted.
-    if (c.protected) continue;
+    if (c.protected || isShortProse(c)) continue;
     // Codex absence and cache-write economics are not measured. Even externally
     // supplied verdicts cannot turn its observations into destructive proposals.
     if (c.provider === 'codex' || !populations.has(c.provider ?? 'claude')) continue;

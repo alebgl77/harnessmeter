@@ -14,7 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { analyze, prepare } from '../src/analyze.ts';
 import { alwaysOnCost } from '../src/pricing.ts';
-import type { T2Result } from '../src/evidence-t2.ts';
+import { t2Candidates, type T2Result } from '../src/evidence-t2.ts';
 import type { Claim, ClaimEvidence, Session, Turn, TurnUsage } from '../src/types.ts';
 
 function usage(over: Partial<TurnUsage> = {}): TurnUsage {
@@ -85,6 +85,26 @@ function prepared(claims: Claim[], ev: ClaimEvidence[]) {
     evidence: new Map(ev.map((e) => [e.claimId, e])),
   };
 }
+
+test('short rules count toward both inventories without triggering demotions or paid review', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-short-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const text = '# Tests\nRun npm test.\n# Safety\nNever share secrets.\n';
+  for (const provider of ['claude', 'codex'] as const) {
+    fs.writeFileSync(path.join(dir, provider === 'claude' ? 'CLAUDE.md' : 'AGENTS.md'), text);
+    const pre = prepare(dir, { provider, includeUser: false });
+    const sessions = Array.from({ length: 10 }, (_, i) => session({ id: String(i), provider }));
+    const analysis = analyze(dir, sessions, pre);
+    assert.equal(analysis.claims.length, 2);
+    assert.equal(analysis.harnessEstTokens, 6 + 8);
+    assert.equal(analysis.deadShareTokens, 0);
+    assert.equal(analysis.evidenceFloorSessions, 0);
+    assert.equal(analysis.claims[1].protected, true);
+    assert.equal(analysis.evidence.get(analysis.claims[0].id)?.verdict, 'unproven');
+    assert.deepEqual(analysis.proposals, []);
+    assert.deepEqual(t2Candidates(analysis.claims, analysis.evidence), []);
+  }
+});
 
 test('Codex tokens remain measured without inventing API spend or Claude cache economics', () => {
   const c = claim({ provider: 'codex' });
@@ -437,6 +457,16 @@ test('a zero-session T2 judgement makes the evidence floor zero', () => {
 });
 
 // ── the dead share counts only what could be ruled against ──────────────────────────
+
+test('short instructions cannot dilute the dead share or create demotions from supplied verdicts', () => {
+  const rule = claim({ alwaysOnTokens: 100 });
+  const short = claim({ id: 'short', chars: 19, alwaysOnTokens: 5 });
+  const a = analyze('.', [session()], prepared([rule, short], [evidence(), evidence({ claimId: short.id })]));
+  assert.equal(a.harnessEstTokens, 105);
+  assert.equal(a.deadShareTokens, 100);
+  assert.equal(a.deadSharePct, 100);
+  assert.deepEqual(a.proposals.map((p) => p.claimId), [rule.id]);
+});
 
 test('a slash command is in neither half of the dead share', () => {
   const prose = claim({ id: 'p1', alwaysOnTokens: 100 });
