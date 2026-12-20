@@ -37,7 +37,7 @@ const social = svg(1280, 640, 'harnessmeter: review before you remove',
   text(72, 443, 'Inventory', 25, t.blue) + text(456, 443, 'Evidence', 25, t.amber) + text(840, 443, 'Review', 25, t.green) +
   text(72, 521, 'Offline by default. Optional T2 uses your agent provider.', 22, t.mut) +
   text(72, 568, 'github.com/alebgl77/harnessmeter', 22, t.fg, mono) +
-  text(72, 607, 'Source branch: Claude Code and Codex profiles. See release coverage in README.', 17, t.mut));
+  text(72, 607, 'Claude Code and Codex profiles on npm. See the README for coverage and limits.', 17, t.mut));
 
 const report = svg(1100, 680, 'Illustrative static harness inventory',
   brand(44, 67, 30) + text(44, 104, 'Claude Code / Static inventory / Synthetic example', 18, t.mut) +

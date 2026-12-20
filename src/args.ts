@@ -20,7 +20,9 @@ export function parseArgs(argv: string[]): Args {
     seen.add(flag);
     const value = () => {
       const next = argv[++i];
-      if (!next || next.startsWith('--') || next.trim() !== next) throw new Error(`${flag} requires a value`);
+      if (!next || next.startsWith('-') || next.trim() !== next) {
+        throw new Error(`${flag} requires a value`);
+      }
       return next;
     };
     const numeric = (integer: boolean, minimum: number) => {

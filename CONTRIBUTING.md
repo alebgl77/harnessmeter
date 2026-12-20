@@ -20,7 +20,7 @@ Tests live in [`test/harness.test.ts`](test/harness.test.ts).
 claim. If a multiplier, a TTL rule or a model rate is wrong, everything downstream is
 wrong. Pinned in [`test/pricing.test.ts`](test/pricing.test.ts).
 
-**4. Provider coverage.** The source branch parses Claude Code and a documented subset of
+**4. Provider coverage.** Harnessmeter parses Claude Code and a documented subset of
 Codex sessions. Synthetic fixtures for incomplete usage, duplicated counters, forks and
 working-directory boundaries are particularly useful. Read the
 [coverage limits](docs/expert-workflow.md#coverage-and-limits) before adding a format;
@@ -41,13 +41,14 @@ npm run typecheck
 npm run build
 ```
 
-There is no build step for source execution and **no runtime dependencies**. Node runs the
-TypeScript directly. Use `src/cli.ts` when developing: `bin/harnessmeter.js` prefers a
-possibly stale `dist/` if one exists. New provider/baseline flags are unreleased source work;
-do not assume the published `0.3.0` package implements them. A package release requires
-compiled-build and clean-install checks in addition to source tests.
-If a change makes `npm install` necessary to *run* the tool, it is the wrong change — please
-open an issue first so we can talk about it.
+The source runs directly on Node ≥ 22.18 with **no runtime dependencies**. Use
+`src/cli.ts` during development because `bin/harnessmeter.js` prefers an existing
+`dist/`, which may be stale. The compiled npm package runs on Node ≥ 20.
+
+Before a release, verify a clean install of the compiled tarball as well as the
+source tests. For changes to instruction discovery, use the
+[reproducible inventory benchmark](docs/benchmark-0.4.0.md) to compare the same
+inputs and check the extracted content alongside the timings.
 
 ## House rules for the code
 

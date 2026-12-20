@@ -5,9 +5,10 @@ linked below. These are documented capabilities, not independently benchmarked a
 speed, adoption or outcome claims. Tools and supported formats change; check their current
 documentation before choosing a workflow.
 
-Harnessmeter's Codex profile, static audits, baselines and CI budgets described here
-are available from the unreleased source branch. The published npm `0.3.0` package
-provides the narrower Claude Code workflow; see [distribution choices](../README.md#choose-a-distribution).
+Harnessmeter 0.4.0 adds a Codex profile, static audits, baselines and CI budgets.
+See the [team workflow](expert-workflow.md) for a CI example. The separate
+[0.3.0 and 0.4.0 benchmark](benchmark-0.4.0.md) measures inventory preparation
+within Harnessmeter. It makes no performance comparison with the tools below.
 
 ## Direct comparators
 

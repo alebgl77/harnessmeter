@@ -145,6 +145,13 @@ test('growth at the exact decimal limit passes without rounding down a real viol
   }
 });
 
+test('a short flag cannot become a filename when the option value is missing', () => {
+  for (const option of ['--save-baseline', '--baseline', '--out']) {
+    for (const flag of ['-h', '-y', '-v', '-q']) assert.throws(() => parseArgs([option, flag]), /requires a value/);
+  }
+  assert.equal(parseArgs(['--save-baseline', './-y']).saveBaseline, './-y');
+});
+
 test('arguments reject typos, missing values, nonfinite numbers and unsupported combinations', () => {
   for (const args of [['--unknown'], ['stray'], ['--out'], ['--provider'], ['--provider', 'cursor'], ['--limit', '0'],
     ['--limit', '1.5'], ['--limit', 'Infinity'], ['--limit', 'NaN'], ['--max-tokens', '-1'], ['--max-tokens', '9007199254740992'],

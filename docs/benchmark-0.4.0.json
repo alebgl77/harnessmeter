@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "method": "prepare(cwd)",
+  "warmups": 1,
+  "repeats": 5,
+  "environment": {
+    "node": "v22.23.5",
+    "os": "win32",
+    "arch": "x64",
+    "cpu": "Intel(R) Core(TM) Ultra 7 258V"
+  },
+  "before": {
+    "version": "0.3.0",
+    "commit": "083352bb67f70216ecb93d1b20a0e6e2024ab47b",
+    "runtimeSha256": "7b60837cfb727a686286996ac21f3810e82803eddf79775d82ed87f68d4f7f6c"
+  },
+  "after": {
+    "version": "0.4.0",
+    "srcSha256": "043cab854b284e8e36ca10f26ed89e8c6ca00146723cc44f0e0798b1f7e2aafa"
+  },
+  "scenarios": [
+    {
+      "sections": 20,
+      "bytes": 1458,
+      "inputSha256": "9e4f2ca0c28d94f8c2a994bbefe8ced4798c87d697529c9e029119dabadfabe7",
+      "resultSha256": "93de439ebe7e706448798e101662084baebf80951806c68354d17fe71bc57052",
+      "before": {
+        "samplesMs": [
+          3.7350000000000136,
+          5.378099999999989,
+          2.6941999999999666,
+          4.689900000000023,
+          2.896000000000015
+        ],
+        "medianMs": 3.7350000000000136
+      },
+      "after": {
+        "samplesMs": [
+          5.703699999999998,
+          4.217399999999998,
+          3.4652000000000385,
+          3.7719000000000165,
+          3.119600000000048
+        ],
+        "medianMs": 3.7719000000000165
+      }
+    },
+    {
+      "sections": 2000,
+      "bytes": 153778,
+      "inputSha256": "b0d810abbd892c9eeb7075cbfdc36d75d93cee616c5ff2b9f9e8477b2a09e0dc",
+      "resultSha256": "a22e80a5fb9b97039abe8bb4bedaa32bd30f1e7885392e6195997e07f9c2b85b",
+      "before": {
+        "samplesMs": [
+          1000.8030000000001,
+          954.9664000000002,
+          1000.9866000000002,
+          1098.1928000000007,
+          1232.6377000000002
+        ],
+        "medianMs": 1000.9866000000002
+      },
+      "after": {
+        "samplesMs": [
+          22.200800000000072,
+          26.413800000000265,
+          19.013300000000072,
+          15.1212000000005,
+          21.926000000000386
+        ],
+        "medianMs": 21.926000000000386
+      }
+    }
+  ]
+}

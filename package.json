@@ -1,7 +1,7 @@
 {
   "name": "harnessmeter",
-  "version": "0.3.0",
-  "description": "Local context profiler for coding agents: estimated instruction footprint, session evidence and reviewable demotion proposals. Offline by default.",
+  "version": "0.4.0",
+  "description": "Audit Claude Code and Codex instructions locally. Compare estimated context size, enforce CI budgets and review evidence from compatible sessions.",
   "type": "module",
   "bin": {
     "harnessmeter": "bin/harnessmeter.js"
@@ -25,6 +25,8 @@
     "start": "node bin/harnessmeter.js",
     "test": "node --test \"test/*.test.ts\"",
     "bench:ci": "node bench/run.ts",
+    "bench:compare": "node bench/compare.mjs",
+    "demo": "node scripts/demo.mjs",
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.build.json",
     "assets": "node scripts/generate-assets.ts",
@@ -34,6 +36,9 @@
   "keywords": [
     "claude-code",
     "claude-md",
+    "codex",
+    "agents-md",
+    "context-budget",
     "agent-harness",
     "context-engineering",
     "harness-engineering",

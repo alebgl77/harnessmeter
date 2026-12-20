@@ -1,40 +1,40 @@
 # Expert and team workflow
 
-This guide covers the **unreleased source branch**, not the published `0.3.0` CLI. Use
-Node ≥ 22.18 and a reviewed checkout containing `src/args.ts` and `src/baseline.ts`.
-There are no runtime dependencies and these examples make no model calls.
+Use **Harnessmeter 0.4.0** with Node ≥ 20 for the compiled npm package or Node ≥ 22.18
+for direct TypeScript execution. The static audits below read local files and make no
+model calls. Fetching the package with npm can require network access.
 
 ## Start from the project you want to audit
 
-Keep the tool checkout separate from the repository being measured. From that repository's
-root, set the source path once. In a POSIX shell:
+Run these commands from the repository you want to measure. Each report gets its own
+file so you can compare the profiles side by side.
 
 ```sh
-HARNESSMETER_CLI="/absolute/path/to/harnessmeter/src/cli.ts"
-node "$HARNESSMETER_CLI" --help
-node "$HARNESSMETER_CLI" --provider claude --static --project-only
-node "$HARNESSMETER_CLI" --provider codex --static --project-only
+npx harnessmeter@0.4.0 --version
+npx harnessmeter@0.4.0 --provider claude --static --project-only --out .harnessmeter/claude.html
+npx harnessmeter@0.4.0 --provider codex --static --project-only --out .harnessmeter/codex.html
 ```
 
-In PowerShell:
+To run a reviewed source checkout, keep it outside the repository being audited.
+Replace `npx harnessmeter@0.4.0` with `node /absolute/path/to/harnessmeter/src/cli.ts`.
+In PowerShell, quote the path if it contains spaces.
 
 ```powershell
 $harnessmeterCli = 'C:\path\to\harnessmeter\src\cli.ts'
 node $harnessmeterCli --help
-node $harnessmeterCli --provider claude --static --project-only
-node $harnessmeterCli --provider codex --static --project-only
+node $harnessmeterCli --provider claude --static --project-only --out .harnessmeter/claude.html
+node $harnessmeterCli --provider codex --static --project-only --out .harnessmeter/codex.html
 ```
 
-Each command audits the current working directory. `--provider` defaults to `claude`; set
-it explicitly in shared scripts. Run from the same repository-relative directory on every
-machine. In a monorepo, a root audit does not recursively represent every subdirectory's
-instruction chain: audit relevant working directories separately and give each its own
-baseline.
+Each audit starts in the current working directory. `--provider` defaults to `claude`.
+Set it explicitly in shared scripts. Run from the same repository-relative directory
+on every machine. In a monorepo, audit relevant working directories separately and
+give each its own baseline. A root audit can miss instructions in subdirectories.
 
-Open `.harnessmeter/report.html` after each command, or use `--out` with different paths to
-keep both reports. The default report is replaced on each run. Search and filter the claim
-ledger, inspect the source file/line locations, and check which files are missing from the
-supported coverage below before choosing a budget.
+Open the two HTML files in `.harnessmeter/`. Without `--out`, each run replaces the
+default `.harnessmeter/report.html`. Search and filter the claim ledger, inspect source
+file and line locations, and check the [coverage limits](#coverage-and-limits) before
+choosing a budget.
 
 `--static` never discovers or reads transcripts. `--project-only` excludes user harness
 files and installed user plugins; it also excludes project-local MCP entries held in
@@ -42,18 +42,40 @@ personal `~/.claude.json`. Claude imports that escape the repository are exclude
 mode. This gives a shared footprint for the supported repository-owned surfaces, provided
 the checkout contents, working directory and tool revision match.
 
+## Upgrade to 0.4.0
+
+**From npm 0.3.0.** Claude Code remains the default. Pin the version in scripts before
+adding new options. Older versions could silently ignore unknown flags, including
+`--static`. Version 0.4.0 rejects unknown and duplicate options. Remove obsolete flags
+and check that wrappers pass each option only once.
+
+An audit with no compatible sessions used to exit `1`. It now returns a static inventory.
+If a job requires session evidence, check `mode === "measured"` and `sessionCount > 0`
+in the JSON, then verify the coverage of the specific metric the job consumes.
+A successful exit alone cannot establish that telemetry exists.
+
+**From a development checkout.** Keep the audited revision, directory, provider and
+scope fixed. Compare the existing baseline against the new CLI before changing any
+instructions. Short sections, multiline descriptions and previously missed imports
+can increase the estimate. [Review a separate candidate snapshot](#review-a-baseline-update)
+and approve the tool update and its baseline changes separately from instruction edits.
+
+The [before-and-after benchmark](benchmark-0.4.0.md) uses synthetic inputs to check
+inventory preparation independently of model calls and local session history.
+
 ## Establish one baseline per provider
 
-After reviewing the initial inventory, run:
+For a **new baseline**, review the initial inventory and choose unused filenames.
+`--save-baseline` replaces its destination if the file already exists.
 
 ```sh
-node "$HARNESSMETER_CLI" --provider claude --static --project-only --no-html --save-baseline harnessmeter.claude.json
-node "$HARNESSMETER_CLI" --provider codex --static --project-only --no-html --save-baseline harnessmeter.codex.json
+npx harnessmeter@0.4.0 --provider claude --static --project-only --no-html --save-baseline harnessmeter.claude.json
+npx harnessmeter@0.4.0 --provider codex --static --project-only --no-html --save-baseline harnessmeter.codex.json
 git diff --no-index /dev/null harnessmeter.claude.json
 ```
 
-The final `git diff` is a POSIX example and normally exits `1` when it displays differences;
-it is a review command, not a failed audit. Review the JSON in your editor on any platform.
+The final `git diff` is a POSIX example. It normally exits `1` when it displays differences.
+You can also review the JSON in an editor on any platform.
 Commit both baselines with the team's chosen limits. Store shared baselines outside
 `.harnessmeter/`, whose generated `.gitignore` excludes private artifacts.
 
@@ -63,11 +85,13 @@ paths, section/content hashes, estimated resident sizes, loading mode and protec
 status. They contain no transcripts or raw instruction text. Relative paths and sizes still
 reveal structure; hashes are not encryption or a guarantee of anonymity.
 
-Compare after an instruction change:
+## Review a baseline update
+
+Run the comparison on the current checkout.
 
 ```sh
-node "$HARNESSMETER_CLI" --provider claude --static --project-only --baseline harnessmeter.claude.json --max-tokens 8000 --max-growth 5
-node "$HARNESSMETER_CLI" --provider codex --static --project-only --baseline harnessmeter.codex.json --max-tokens 8000 --max-growth 5
+npx harnessmeter@0.4.0 --provider claude --static --project-only --no-html --baseline harnessmeter.claude.json --max-tokens 8000 --max-growth 5
+npx harnessmeter@0.4.0 --provider codex --static --project-only --no-html --baseline harnessmeter.codex.json --max-tokens 8000 --max-growth 5
 ```
 
 `8000` and `5` are illustrative limits. They constrain estimated resident tokens, not the
@@ -77,10 +101,10 @@ whole prompt, a model's context-window limit, dollars or task success. Equality 
 fails any finite growth limit; zero to zero is 0%.
 
 Provider or scope mismatches are errors. Comparison does not modify the input baseline.
-To review a replacement, write a different path:
+To review a replacement, write the candidate to a different path.
 
 ```sh
-node "$HARNESSMETER_CLI" --provider claude --static --project-only --no-html --baseline harnessmeter.claude.json --save-baseline harnessmeter.claude.next.json
+npx harnessmeter@0.4.0 --provider claude --static --project-only --no-html --baseline harnessmeter.claude.json --save-baseline harnessmeter.claude.next.json
 git diff --no-index harnessmeter.claude.json harnessmeter.claude.next.json
 ```
 
@@ -96,36 +120,42 @@ arguments is not a content comparison. Review configuration and security changes
 
 ## Gate changes in CI
 
-Provision Node ≥ 22.18, check out the project, and make the reviewed Harnessmeter source
-available on the runner. Until release, use that source checkout rather than adding these
-flags to `npx harnessmeter@0.3.0`. Pin the tool revision in your provisioning process so a
-tool update and an instruction update can be reviewed separately.
+For an npm project, add the exact version as a development dependency once and commit
+the updated manifest and lockfile alongside the reviewed baselines.
 
-This is a step for an existing GitHub Actions job. It assumes the target project is the
-working directory, its two baselines are committed, and the tool checkout is in the sibling
-`harnessmeter` directory; adjust `HARNESSMETER_CLI` to your actual checkout location.
+```sh
+npm install --save-dev --save-exact harnessmeter@0.4.0
+```
+
+In an existing GitHub Actions job, run this step after checkout, Node ≥ 20 setup
+and `npm ci` with development dependencies. The example uses Bash on Linux from
+the npm project root. Keep the line for each provider your team uses.
 
 ```yaml
 - name: Check agent context budgets
   shell: bash
-  env:
-    HARNESSMETER_CLI: ../harnessmeter/src/cli.ts
   run: |
-    node "$HARNESSMETER_CLI" --provider claude --static --project-only --no-html --baseline harnessmeter.claude.json --max-tokens 8000 --max-growth 5
-    node "$HARNESSMETER_CLI" --provider codex --static --project-only --no-html --baseline harnessmeter.codex.json --max-tokens 8000 --max-growth 5
+    set -euo pipefail
+    ./node_modules/.bin/harnessmeter --provider claude --static --project-only --no-html --baseline harnessmeter.claude.json --max-tokens 8000 --max-growth 5
+    ./node_modules/.bin/harnessmeter --provider codex --static --project-only --no-html --baseline harnessmeter.codex.json --max-tokens 8000 --max-growth 5
 ```
 
-The commands require no sessions, API keys, model calls or install step. A normal CI shell
-stops on the first nonzero exit. For independent results, run each provider in a separate
-job or matrix entry. Exit `0` means requested budgets passed, `1` means invalid input or an
-error, and `2` means a budget was exceeded. The report remains available on budget failure.
-Do not regenerate accepted baselines in the gate: that would approve the change being
-checked. Protect baseline updates with the same review rules as instruction changes.
+The checks use the installed CLI without sessions, API keys or model calls. The step
+stops on the first failure. Use a matrix to report each provider independently.
+
+| Exit | Meaning | CI action |
+|---|---|---|
+| `0` | Audit complete, all requested limits met | Continue. An audit without limits can also succeed. |
+| `1` | Invalid arguments, incompatible baseline or another error | Read stderr and fix the input or environment. |
+| `2` | One or more budgets exceeded | Review the output and the changed files. JSON remains available with `--json`. |
+
+Never regenerate accepted baselines inside the gate. That would approve the change
+being checked. Protect baseline updates with the same review rules as instruction changes.
 
 ## Use JSON without confusing unknown and zero
 
 ```sh
-node "$HARNESSMETER_CLI" --provider codex --static --project-only --baseline harnessmeter.codex.json --max-growth 5 --json > harnessmeter-audit.json
+npx harnessmeter@0.4.0 --provider codex --static --project-only --baseline harnessmeter.codex.json --max-growth 5 --json > harnessmeter-audit.json
 ```
 
 `--json` emits one JSON document to stdout and skips HTML. Diagnostics go to stderr.

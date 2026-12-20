@@ -15,55 +15,71 @@
 
 ---
 
-**Review the context your coding agents carry.** harnessmeter inventories instructions and
-skills, estimates their resident footprint, and uses compatible local sessions to show
-what evidence supports keeping or demoting a rule.
+**Check how a pull request changes the instructions your coding agents carry.**
+Harnessmeter inventories Claude Code and Codex instructions, estimates their
+resident token footprint and can fail CI when a change exceeds your team's budget.
 
-**Offline by default.** T0/T1 analysis stays local. Optional `--t2` review sends claim
-text and a shape-only session digest through your agent CLI to its model provider;
-see [the disclosure](#t2-uses-your-quota).
+```sh
+npx harnessmeter@0.4.0 --static --project-only
+```
+
+Run this in your repository with Node 20 or newer. Open `.harnessmeter/report.html`
+to see the inventory. Add `--provider codex` to audit that profile separately.
+
+## A pull request adds a reranker checklist
+
+A retrieval team allows 10% growth over a baseline of 220 estimated tokens.
+Adding the checklist to `CLAUDE.md` takes the project over the limit of 242.
+Moving it to an on-demand skill keeps the access rules in place. Only the skill
+name and description count toward the resident estimate.
+
+![Three CLI runs. The baseline is 220 estimated tokens. The inline checklist fails at 339. An on-demand skill passes at 237.](https://raw.githubusercontent.com/alebgl77/harnessmeter/v0.4.0/assets/ci-budget.gif)
+
+| Change in the sample project | Estimated resident tokens | Growth | CLI exit |
+|---|---:|---:|---|
+| Save the baseline | 220 | — | `0` |
+| Add the checklist inline | 339 | +54.1% | `2` · over budget |
+| Move the same checklist to a skill | 237 | +7.7% | `0` · within budget |
+
+Run `npm run --silent demo` in the [0.4.0 source checkout](https://github.com/alebgl77/harnessmeter/tree/v0.4.0)
+to reproduce the animation's numbers. The [demo script](https://github.com/alebgl77/harnessmeter/blob/v0.4.0/scripts/demo.mjs) creates a temporary
+project and runs the CLI three times. It uses no sessions or model calls.
+Test the skill on representative tasks before adopting the change. The budget
+measures estimated size and cannot establish retrieval quality or financial savings.
+
+## Before and after
+
+On one Windows machine, the median time to prepare a synthetic 2,000-section
+instruction file fell from **1,000.99 ms in 0.3.0 to 21.93 ms in 0.4.0**.
+At 20 sections the medians were 3.74 ms and 3.77 ms. The benchmark checks
+that both versions extract the same sections. It times only warm `prepare(cwd)` calls.
+
+Run `npm run --silent bench:compare` from the 0.4.0 checkout with the v0.3.0
+tag available locally. See the [method and raw samples](docs/benchmark-0.4.0.md).
 
 ## Choose a distribution
 
-| Distribution | Available workflow | How to run | Node |
-|---|---|---|---|
-| [Published npm `0.3.0`](https://www.npmjs.com/package/harnessmeter/v/0.3.0) | Claude Code session analysis and reviewable demotion patches | `npx harnessmeter@0.3.0` | ≥ 20 |
-| This source branch — **unreleased** | Claude Code and Codex inventories, static audits, baselines and CI budgets; measured evidence where the provider supports it | `node /path/to/harnessmeter/src/cli.ts` | ≥ 22.18 |
+| Distribution | How to run | Node |
+|---|---|---|
+| [npm package](https://www.npmjs.com/package/harnessmeter/v/0.4.0) | `npx harnessmeter@0.4.0` | ≥ 20 |
+| Source checkout | `node /path/to/harnessmeter/src/cli.ts` | ≥ 22.18 |
 
-The npm badge describes the published package. It does not make source-only flags
-available in `0.3.0`. Publishing the new workflow requires a separately qualified release.
+Both support static audits, CI budgets and analysis of compatible local sessions.
+See the [migration guide](docs/expert-workflow.md#upgrade-to-040) if upgrading from 0.3.0.
 
-From source, experts and teams using Claude Code and Codex can make three decisions:
-
-- **Onboard:** understand a repository's harness before any sessions exist.
-- **Review:** compare instruction changes against a committed baseline and enforce token budgets.
-- **Investigate:** inspect observed usage, evidence limits and reviewable Claude demotion proposals.
-
-A smaller harness is not automatically a better harness. Token budgets constrain estimated
-size; they do not prove task quality, compliance or savings.
+**Offline by default.** T0/T1 analysis stays local. Installing with npm can require
+network access. Optional `--t2` review sends claim text and a shape-only session digest
+through your agent CLI to its model provider. See [the disclosure](#t2-uses-your-quota).
 
 ## Run it
 
-The provider, static-audit and baseline workflow below is **unreleased source-branch work**.
-The published `0.3.0` package does not include these new flags. From this checkout, use
-Node **22.18 or newer** and the source entry point:
-
 ```sh
-node src/cli.ts --static --project-only                  # Claude inventory, no sessions
-node src/cli.ts --provider codex --static --project-only # Codex inventory, no sessions
-node src/cli.ts --provider claude                        # compatible local Claude sessions
-node src/cli.ts --provider codex                         # compatible local Codex sessions
-node src/cli.ts --help
+npx harnessmeter@0.4.0 --static --project-only                  # Claude inventory, no sessions
+npx harnessmeter@0.4.0 --provider codex --static --project-only # Codex inventory, no sessions
+npx harnessmeter@0.4.0 --provider claude                        # compatible local Claude sessions
+npx harnessmeter@0.4.0 --provider codex                         # compatible local Codex sessions
+npx harnessmeter@0.4.0 --help
 ```
-
-To inspect another project, run `node /absolute/path/to/harnessmeter/src/cli.ts` from that
-project's directory. There is no install or build step for source use, and no runtime
-dependency. `bin/harnessmeter.js` prefers `dist/` when present; use `src/cli.ts` while
-developing to avoid running an older build.
-
-The released Claude workflow remains available with `npx harnessmeter@0.3.0` on Node **20 or
-newer**. Publishing the new workflow requires a separately reviewed release; this change
-does not bump or publish a version.
 
 By default, a run writes `.harnessmeter/report.html`. `--json` prints JSON instead of
 writing HTML; `--no-html` keeps terminal output only. T0/T1 read local files and make no
@@ -72,11 +88,11 @@ labelled static audit: behavioral evidence and measured economics remain unavail
 
 ## Make instruction changes reviewable
 
-From the repository being audited, using the source entry point described above:
+Run these commands from the same directory before and after the change.
 
 ```sh
-node /absolute/path/to/harnessmeter/src/cli.ts --static --project-only --save-baseline harnessmeter.claude.json
-node /absolute/path/to/harnessmeter/src/cli.ts --static --project-only --baseline harnessmeter.claude.json --max-tokens 8000 --max-growth 5
+npx harnessmeter@0.4.0 --static --project-only --save-baseline harnessmeter.claude.json
+npx harnessmeter@0.4.0 --static --project-only --baseline harnessmeter.claude.json --max-tokens 8000 --max-growth 5
 ```
 
 The limits here are examples, not recommended universal budgets. Choose them with your
